@@ -1,0 +1,7 @@
+# Minimal config for the Supabase CLI.
+# Link to your hosted project with:  npx supabase link --project-ref <ref>
+# Then apply migrations with:        npx supabase db push
+project_id = "portfolio"
+
+[db]
+major_version = 15

@@ -1,0 +1,187 @@
+@import "tailwindcss";
+
+/* ============================================================
+   Design tokens. The public site is a bright gallery wall:
+   near-white ground, near-black ink, one safelight accent.
+   (Token names `ink` / `paper` are historical — `ink` is the
+   background surface, `paper` is the text colour.)
+   ============================================================ */
+@theme {
+  --color-ink: #fbfaf7;
+  --color-ink-raised: #f1eee7;
+  --color-ink-line: #e4dfd4;
+  --color-paper: #16130f;
+  --color-paper-dim: #4c463c;
+  --color-ash: #736c60;
+  --color-ash-dim: #a29a8c;
+  --color-safelight: #bd3f24;
+
+  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+
+  --ease-shutter: cubic-bezier(0.68, 0, 0.16, 1);
+  --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --tracking-meta: 0.2em;
+  --radius-frame: 12px;
+}
+
+/* ---------- base ---------- */
+* {
+  border-color: var(--color-ink-line);
+  min-width: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scrollbar-gutter: stable;
+}
+
+body {
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-family: var(--font-sans);
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--color-safelight);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-safelight);
+  outline-offset: 3px;
+}
+
+/* Subtle darkroom scrollbar */
+@supports (scrollbar-color: black white) {
+  * {
+    scrollbar-color: var(--color-ink-line) transparent;
+    scrollbar-width: thin;
+  }
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* ============================================================
+   Film grain — a fixed, non-interactive overlay that sits above
+   everything. Gently jitters unless the visitor asked for calm.
+   ============================================================ */
+.grain-overlay {
+  position: fixed;
+  inset: -150%;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0.028;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain-shift 0.6s steps(2) infinite;
+}
+
+@keyframes grain-shift {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-3%, 2%); }
+  50% { transform: translate(2%, -4%); }
+  75% { transform: translate(-2%, 3%); }
+  100% { transform: translate(3%, -2%); }
+}
+
+/* ---------- small label treatment ---------- */
+.text-meta {
+  font-family: var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-meta);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--color-ash);
+}
+
+.hairline {
+  border: 0;
+  border-top: 1px solid var(--color-ink-line);
+}
+
+/* photographer's patter, flickering while a frame loads */
+@keyframes word-flick {
+  0% {
+    opacity: 0;
+    filter: blur(5px);
+    transform: translateY(4px) scale(0.96);
+  }
+  35% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0.78;
+  }
+}
+.word-flick {
+  animation: word-flick 0.3s ease-out both;
+}
+
+/* ============================================================
+   Route transitions — advancing a film frame.
+   ============================================================ */
+@keyframes frame-advance-out {
+  to { opacity: 0; transform: translateY(-8px) scale(0.995); }
+}
+@keyframes frame-advance-in {
+  from { opacity: 0; transform: translateY(10px) scale(1.006); }
+}
+
+::view-transition-old(root) {
+  animation: frame-advance-out 0.32s var(--ease-shutter) both;
+}
+::view-transition-new(root) {
+  animation: frame-advance-in 0.42s var(--ease-out-soft) both;
+}
+
+/* body lock while the lightbox owns the screen */
+body[data-lightbox="open"] {
+  overflow: hidden;
+}
+
+/* ============================================================
+   Respect the visitor's wishes.
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .grain-overlay {
+    animation: none;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+/* ============================================================
+   Admin — a tool, not an experience. Plain light surface,
+   scoped so none of the darkroom tokens bleed in.
+   ============================================================ */
+[data-surface="admin"] {
+  background: #fafaf9;
+  color: #1c1917;
+  font-family: var(--font-sans);
+}
+[data-surface="admin"] ::selection {
+  background: #1c1917;
+  color: #fff;
+}
