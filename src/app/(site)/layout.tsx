@@ -3,14 +3,14 @@ import type { ReactNode } from "react";
 import { IntroGate } from "@/components/intro/intro-gate";
 import { GrainOverlay } from "@/components/portfolio/grain-overlay";
 import { SiteFooter } from "@/components/portfolio/site-footer";
-import { getSiteSettings } from "@/lib/queries/site";
+import { getHeroData } from "@/lib/queries/site";
 
 export default async function SiteLayout({
   children,
 }: {
   children: ReactNode;
 }) {
-  const settings = await getSiteSettings();
+  const { settings, photo } = await getHeroData();
 
   return (
     <>
@@ -21,6 +21,7 @@ export default async function SiteLayout({
           focusingText: settings.intro_text_focusing,
           enterText: settings.intro_text_enter,
           soundEnabled: settings.intro_shutter_sound,
+          heroImageUrl: photo?.image_url ?? null,
         }}
       />
       {/* no nav bar — just a small home mark, top-left */}

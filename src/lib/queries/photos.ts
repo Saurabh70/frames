@@ -11,7 +11,10 @@ export type WallPhoto = Photo & {
   } | null;
 };
 
-/** Every published photograph, newest first — the home wall. */
+/**
+ * Every published photograph for the home wall.
+ * Featured frames float to the top, then manual drag order, then newest.
+ */
 export function getWallPhotos(): Promise<WallPhoto[]> {
   return safeQuery("photos.wall", [], async () => {
     const supabase = await createClient();
@@ -21,6 +24,7 @@ export function getWallPhotos(): Promise<WallPhoto[]> {
         "*, project:projects(slug, title, category:categories(name, slug))",
       )
       .eq("status", "published")
+      .order("featured", { ascending: false })
       .order("display_order", { ascending: true })
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);

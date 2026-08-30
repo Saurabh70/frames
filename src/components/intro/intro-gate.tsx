@@ -11,6 +11,7 @@ export type IntroConfig = {
   focusingText: string;
   enterText: string;
   soundEnabled: boolean;
+  heroImageUrl?: string | null;
 };
 
 /**
@@ -37,7 +38,7 @@ export function IntroGate({ config }: { config: IntroConfig }) {
         <motion.div
           key="intro"
           exit={{ opacity: 0 }}
-          transition={{ duration: 0 }}
+          transition={{ duration: 0.4, ease: "easeInOut" }}
           className="fixed inset-0 z-[100]"
         >
           {reducedMotion ? (
@@ -52,6 +53,7 @@ export function IntroGate({ config }: { config: IntroConfig }) {
                 enter: config.enterText,
               }}
               soundEnabled={config.soundEnabled}
+              heroImageUrl={config.heroImageUrl}
               onDone={() => setVisible(false)}
             />
           )}

@@ -139,6 +139,13 @@ export function PhotoWall({ photos }: { photos: WallPhoto[] }) {
                   imgClassName="transition-transform duration-[1400ms] ease-out group-hover:scale-[1.05]"
                 />
                 <span className="pointer-events-none absolute inset-0 rounded-[var(--radius-frame)] bg-black/0 transition-colors duration-300 group-hover:bg-black/10" />
+                {photo.featured && (
+                  <span
+                    aria-hidden
+                    title="Featured"
+                    className="pointer-events-none absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-safelight shadow-[0_0_0_3px_rgba(0,0,0,0.25)]"
+                  />
+                )}
                 <span className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-full bg-white/90 px-2 py-1 opacity-0 shadow-sm backdrop-blur transition-opacity duration-300 group-hover:opacity-100">
                   <span className="h-1.5 w-1.5 rounded-full bg-safelight" />
                   <span className="font-mono text-[0.62rem] font-medium uppercase tracking-[0.15em] text-neutral-800">

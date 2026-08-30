@@ -4,6 +4,7 @@ import {
   animate,
   AnimatePresence,
   motion,
+  useMotionTemplate,
   useMotionValue,
   useTransform,
 } from "framer-motion";
@@ -12,39 +13,70 @@ import { useCallbackRef } from "@/lib/utils/use-callback-ref";
 import { playShutter, primeAudio } from "./shutter-sound";
 
 export type IntroTexts = { focusing: string; enter: string };
+type Phase = "camera" | "flash" | "photo" | "out";
 
 const SOFT = [0.16, 1, 0.3, 1] as const;
 
 export function IntroExperience({
   texts,
   soundEnabled,
+  heroImageUrl,
   onDone,
 }: {
   texts: IntroTexts;
   soundEnabled: boolean;
+  heroImageUrl?: string | null;
   onDone: () => void;
 }) {
   const reveal = useMotionValue(0);
-  const flash = useMotionValue(0);
-  const eject = useMotionValue(0);
   const shake = useMotionValue(0);
+  const eject = useMotionValue(0);
+  const burst = useMotionValue(0); // flash bloom 0 -> 1
+  const develop = useMotionValue(0); // instant-photo develops 0 -> 1
 
   const camScale = useTransform(reveal, [0, 1], [0.94, 1]);
   const camRotate = useTransform(shake, [0, 0.2, 0.5, 1], [0, -1.6, 1.4, 0]);
   const camX = useTransform(shake, [0, 0.25, 0.6, 1], [0, -6, 5, 0]);
   const ejectY = useTransform(eject, [0, 1], ["0%", "80%"]);
   const flashGlow = useTransform(
-    flash,
-    [0, 1],
-    ["0 0 0 rgba(255,255,255,0)", "0 0 70px 24px rgba(255,255,255,0.95)"],
+    burst,
+    [0, 0.4, 1],
+    [
+      "0 0 0 rgba(255,255,255,0)",
+      "0 0 90px 30px rgba(255,255,255,0.98)",
+      "0 0 0 rgba(255,255,255,0)",
+    ],
   );
 
+  const burstScale = useTransform(burst, [0, 1], [0.15, 3.4]);
+  const burstOpacity = useTransform(burst, [0, 0.5, 1], [0, 1, 1]);
+  const devBrightness = useTransform(develop, [0, 1], [2, 1]);
+  const devContrast = useTransform(develop, [0, 1], [0.5, 1]);
+  const devSaturate = useTransform(develop, [0, 1], [0.1, 1]);
+  const photoFilter = useMotionTemplate`brightness(${devBrightness}) contrast(${devContrast}) saturate(${devSaturate})`;
+  const veilOpacity = useTransform(develop, [0, 1], [0.92, 0]);
+  const photoScale = useTransform(develop, [0, 1], [1.09, 1]);
+
+  const [phase, setPhase] = useState<Phase>("camera");
   const [armed, setArmed] = useState(false);
   const [muted, setMuted] = useState(!soundEnabled);
   const firedRef = useRef(false);
   const done = useCallbackRef(onDone);
 
-  const fire = useCallbackRef((fast: boolean) => {
+  // preload the welcome photo so it never pops in half-drawn
+  useEffect(() => {
+    if (!heroImageUrl) return;
+    const img = new window.Image();
+    img.src = heroImageUrl;
+  }, [heroImageUrl]);
+
+  const leave = useCallbackRef(() => {
+    setPhase("out");
+    animate(develop, 1.14, { duration: 0.45, ease: "easeIn" });
+    window.setTimeout(() => done(), 380);
+  });
+
+  const fire = useCallbackRef(() => {
     if (firedRef.current) return;
     firedRef.current = true;
     setArmed(false);
@@ -53,25 +85,37 @@ export function IntroExperience({
 
     animate(shake, 1, { duration: 0.4, ease: "easeOut" });
     animate(eject, 1, { duration: 0.9, ease: SOFT });
-    animate(flash, 1, {
-      duration: fast ? 0.05 : 0.08,
+
+    setPhase("flash");
+    animate(burst, 1, {
+      duration: 0.26,
       ease: "easeOut",
       onComplete: () => {
-        // the white fading away IS the reveal — the site is already mounted
-        // behind this overlay, so hand off only once it's fully gone.
-        animate(flash, 0, {
-          duration: fast ? 0.4 : 0.55,
-          ease: "easeInOut",
-          onComplete: () => done(),
-        });
+        setPhase("photo");
+        // the bloom recedes as the instant photo develops beneath it
+        animate(burst, 0, { duration: 0.6, ease: "easeInOut" });
+        animate(develop, 1, { duration: 1.25, ease: SOFT });
       },
     });
+    // hold on the welcome photo, then drift into the wall
+    window.setTimeout(() => {
+      if (!firedRef.current) return;
+      if (phaseRef.current === "photo") leave();
+    }, 3400);
   });
+
+  // keep a ref of phase for the delayed auto-advance
+  const phaseRef = useRef<Phase>("camera");
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
 
   useEffect(() => {
     const r = animate(reveal, 1, { duration: 0.55, ease: SOFT });
     const t1 = window.setTimeout(() => setArmed(true), 700);
-    const t2 = window.setTimeout(() => fire(false), 8000);
+    const t2 = window.setTimeout(() => {
+      if (phaseRef.current === "camera") fire();
+    }, 9000);
     return () => {
       r.stop();
       window.clearTimeout(t1);
@@ -81,21 +125,30 @@ export function IntroExperience({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") fire(true);
+      if (e.key === "Escape") {
+        if (phaseRef.current === "photo") leave();
+        else done();
+      }
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        fire(false);
+        if (phaseRef.current === "camera") fire();
+        else if (phaseRef.current === "photo") leave();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [fire]);
+  }, [fire, leave, done]);
+
+  const handleClick = () => {
+    if (phase === "camera") fire();
+    else if (phase === "photo") leave();
+  };
 
   return (
     <button
       type="button"
-      aria-label="Take the photo and enter"
-      onClick={() => fire(false)}
+      aria-label="Enter Frames"
+      onClick={handleClick}
       className="fixed inset-0 z-[100] flex select-none items-center justify-center overflow-hidden bg-[#050403]"
     >
       <div
@@ -106,9 +159,15 @@ export function IntroExperience({
         }}
       />
 
+      {/* the instant camera */}
       <motion.div
         className="relative"
-        style={{ opacity: reveal, scale: camScale, rotate: camRotate, x: camX }}
+        style={{
+          opacity: phase === "camera" || phase === "flash" ? reveal : 0,
+          scale: camScale,
+          rotate: camRotate,
+          x: camX,
+        }}
       >
         <div className="relative aspect-[5/4] w-[min(76vw,380px)] rounded-[30px] bg-gradient-to-b from-[#f6f1e6] to-[#d9d3c4] p-[6%] shadow-[0_40px_120px_rgba(0,0,0,0.7),inset_0_2px_0_rgba(255,255,255,0.7)]">
           <div
@@ -161,8 +220,9 @@ export function IntroExperience({
         </motion.div>
       </motion.div>
 
+      {/* camera caption */}
       <AnimatePresence>
-        {armed && (
+        {armed && phase === "camera" && (
           <motion.span
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -175,20 +235,82 @@ export function IntroExperience({
         )}
       </AnimatePresence>
 
-      {armed && (
+      {/* the welcome photograph */}
+      {(phase === "photo" || phase === "out") && (
+        <motion.div className="absolute inset-0" style={{ scale: photoScale }}>
+          {heroImageUrl ? (
+            <motion.div
+              className="absolute inset-0 bg-cover bg-center"
+              style={{
+                backgroundImage: `url(${heroImageUrl})`,
+                filter: photoFilter,
+              }}
+            />
+          ) : (
+            <motion.div
+              className="absolute inset-0"
+              style={{
+                background:
+                  "radial-gradient(circle at 34% 26%, #2a2620, #0a0908 70%)",
+                filter: photoFilter,
+              }}
+            />
+          )}
+          {/* legibility wash — darkest in the centre where the words sit */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(circle at 50% 50%, rgba(5,4,3,0.72) 0%, rgba(5,4,3,0.4) 45%, rgba(5,4,3,0.7) 100%)",
+            }}
+          />
+          {/* fading develop veil */}
+          <motion.div
+            className="absolute inset-0 bg-white"
+            style={{ opacity: veilOpacity }}
+          />
+
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.7, duration: 0.7, ease: SOFT }}
+            className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center [text-shadow:0_2px_30px_rgba(0,0,0,0.6)]"
+          >
+            <span className="font-mono text-[0.7rem] uppercase tracking-[0.45em] text-white/75">
+              welcome to
+            </span>
+            <span className="mt-3 font-display text-[clamp(2.75rem,12vw,6rem)] font-semibold lowercase leading-[0.9] tracking-[-0.03em] text-white">
+              frames
+            </span>
+            <span className="mt-4 font-mono text-[0.72rem] uppercase tracking-[0.4em] text-white/75">
+              by saurabh
+            </span>
+            <motion.span
+              className="mt-12 font-mono text-[0.62rem] uppercase tracking-[0.3em] text-white/55"
+              animate={{ opacity: [0.3, 0.8, 0.3] }}
+              transition={{ duration: 2.4, repeat: Infinity }}
+            >
+              tap to continue
+            </motion.span>
+          </motion.div>
+        </motion.div>
+      )}
+
+      {/* controls */}
+      {armed && phase !== "out" && (
         <div className="absolute inset-x-0 bottom-9 flex items-center justify-center gap-7">
           <span
             role="button"
             tabIndex={0}
             onClick={(e) => {
               e.stopPropagation();
-              fire(true);
+              done();
             }}
-            className="font-mono text-[0.65rem] uppercase tracking-[0.3em] text-ash transition-colors hover:text-paper"
+            className="font-mono text-[0.65rem] uppercase tracking-[0.3em] text-paper/45 transition-colors hover:text-paper"
           >
             Skip intro
           </span>
-          {soundEnabled && (
+          {soundEnabled && phase === "camera" && (
             <span
               role="button"
               tabIndex={0}
@@ -197,7 +319,7 @@ export function IntroExperience({
                 primeAudio();
                 setMuted((m) => !m);
               }}
-              className="font-mono text-[0.65rem] uppercase tracking-[0.3em] text-ash transition-colors hover:text-paper"
+              className="font-mono text-[0.65rem] uppercase tracking-[0.3em] text-paper/45 transition-colors hover:text-paper"
             >
               {muted ? "Sound off" : "Sound on"}
             </span>
@@ -205,9 +327,15 @@ export function IntroExperience({
         </div>
       )}
 
+      {/* directional flash bloom, anchored to the flash window */}
       <motion.div
-        className="pointer-events-none absolute inset-0 bg-white"
-        style={{ opacity: flash }}
+        className="pointer-events-none absolute inset-0"
+        style={{
+          opacity: burstOpacity,
+          scale: burstScale,
+          background:
+            "radial-gradient(circle at 56% 40%, #ffffff 0%, #ffffff 34%, rgba(255,255,255,0.35) 55%, transparent 72%)",
+        }}
       />
     </button>
   );
